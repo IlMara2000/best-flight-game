@@ -18,7 +18,7 @@ export function createCamera() {
    * Aim at the aircraft. In chase view the camera follows it smoothly and stays inside the field;
    * in cockpit view it holds still on the whole field, so the instruments line up with the world.
    */
-  function update(aircraft, chase = true) {
+  function update(aircraft, chase = true, snap = false) {
     if (!chase) {
       state.zoom = 1;
       state.x = 0;
@@ -33,7 +33,10 @@ export function createCamera() {
     const targetX = clamp(aircraft.x - (FIELD.width * CHASE.anchorX) / zoom, 0, FIELD.width - viewWidth);
     const targetY = clamp(aircraft.y - (FIELD.height * CHASE.anchorY) / zoom, 0, FIELD.height - viewHeight);
 
-    if (!state.ready) {
+    // A new scene, a teleport or a staged frame wants the framing now, not a pan: cut straight to
+    // it rather than easing in from wherever the camera happened to be.
+    const jumped = Math.abs(targetX - state.x) > viewWidth * 0.75 || Math.abs(targetY - state.y) > viewHeight * 0.75;
+    if (!state.ready || jumped || snap) {
       state.x = targetX;
       state.y = targetY;
       state.ready = true;

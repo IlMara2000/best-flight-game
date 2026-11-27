@@ -3,11 +3,15 @@
 // Cockpit or chase view, terrain, aircraft, rings, runway, HUD, instruments.
 
 import { FIELD, FONT, PALETTE, WORLD, ACTION_CONFIRM, ACTION_PAUSE, ACTION_VIEW, ACTION_BRAKE, LEVEL, BEST_KEY } from './config.js';
-import { createCamera } from './camera.js';
+import { CHASE, createCamera } from './camera.js';
 import { stepAircraft } from './aircraft.js';
 
 /** The panel's width; its height grows with its lines: room for the title, the lines and the prompt. */
 const PANEL = { width: 600, top: 134, line: 34, bottom: 70 };
+/** Clear sky between a panel's bottom edge and the aircraft the chase camera keeps on the glass. */
+const PANEL_CLEARANCE = 48;
+/** The sun keeps one place on the glass: its glow stops short of the score block in the corner. */
+const SUN = { glow: 60, gap: 30 };
 const LIFE_SIZE = 20;
 const LIFE_GAP = 8;
 const INSTRUMENT_SIZE = 80;
@@ -92,16 +96,18 @@ export function createRenderer(canvas) {
   }
 
   function drawSun() {
-    // Sun position based on time/sunAngle
-    const sunAngle = Math.PI / 4; // Fixed for now, or could be time-based
-    const sunX = Math.cos(sunAngle) * FIELD.width * 0.6;
-    const sunY = Math.sin(sunAngle) * FIELD.height * 0.3 + 50;
+    // The sun is sky, not scenery: it holds one place on the glass, and the camera carries that
+    // place into world coordinates. Parked in the top gap, left of the score block, so the numbers
+    // and the sun stay out of each other's way whatever the camera is framing.
+    const zoom = camera.state.zoom || 1;
+    const sunX = camera.state.x + (HUD.score.x - SUN.glow - SUN.gap) / zoom;
+    const sunY = camera.state.y + (HUD.best.y + SUN.glow + SUN.gap) / zoom;
+    const rayAngle0 = Math.PI / 4;
     
     // Sun glow
     context.fillStyle = PALETTE.sunGlow;
     context.beginPath();
-    const glowRadius = 60;
-    context.arc(sunX, sunY, glowRadius, 0, Math.PI * 2);
+    context.arc(sunX, sunY, SUN.glow, 0, Math.PI * 2);
     context.fill();
     
     // Sun disc
@@ -114,7 +120,7 @@ export function createRenderer(canvas) {
     context.strokeStyle = PALETTE.sunGlow;
     context.lineWidth = 2;
     for (let i = 0; i < 8; i++) {
-      const rayAngle = (sunAngle + (i * Math.PI / 4)) % (Math.PI * 2);
+      const rayAngle = (rayAngle0 + (i * Math.PI / 4)) % (Math.PI * 2);
       const rx = sunX + Math.cos(rayAngle) * 50;
       const ry = sunY + Math.sin(rayAngle) * 50;
       context.beginPath();
@@ -509,7 +515,6 @@ export function createRenderer(canvas) {
     try {
       const best = Number.parseInt(window.localStorage.getItem(BEST_KEY) || '0', 10);
       drawText(bestLabel(best), gs.best.x, gs.best.y, 24, PALETTE.hudDim, gs.best.align || 'right');
-      drawText(`${best}`, gs.best.x + 100, gs.best.y, 18, PALETTE.hudDim, gs.best.align || 'right');
     } catch {
       // Storage may be disabled in private windows
     }
@@ -595,7 +600,9 @@ export function createRenderer(canvas) {
   function drawPanel(title, lines, prompt) {
     const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
     const x = (FIELD.width - PANEL.width) / 2;
-    const y = (FIELD.height - height) / 2;
+    // Above the aircraft, which the camera holds CHASE.anchorY down the glass: a title screen that
+    // hides the plane says nothing about the game. Derived, so a panel of any height clears it.
+    const y = FIELD.height * CHASE.anchorY - PANEL_CLEARANCE - height;
     context.fillStyle = PALETTE.panelBg;
     context.fillRect(x, y, PANEL.width, height);
     context.textBaseline = 'alphabetic';
@@ -697,7 +704,14 @@ export function createRenderer(canvas) {
     };
   }
 
+  // A staged frame (?shot=) is not a moment of flight: it has no history to ease in from, so the
+  // camera goes straight to its framing instead of starting wherever the last frame left it.
+  function snapCamera(state) {
+    const aircraft = state && state.aircraft;
+    if (aircraft) camera.update(aircraft, state.viewMode !== 'cockpit', true);
+  }
+
   resize();
   window.addEventListener('resize', resize);
-  return { draw };
+  return { draw, snapCamera };
 }

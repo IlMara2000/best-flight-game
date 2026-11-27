@@ -167,10 +167,19 @@ export function stepAircraft(aircraft, controls, dt = 1 / 60) {
   // The field is a box. At the boundary the course is mirrored: the aircraft banks away from the
   // edge and keeps its energy, instead of turning, stalling and falling out of the game.
   if (aircraft.x < 8 || aircraft.x > FIELD.width - 8) {
+    const inward = aircraft.x <= 8 ? Math.cos(path) > 0 : Math.cos(path) < 0;
     aircraft.x = clamp(aircraft.x, 8, FIELD.width - 8);
-    path = wrap(Math.PI - path);
-    vx = Math.cos(path) * speed;
-    vy = Math.sin(path) * speed;
+    // Only a turn away from the edge mirrors the course: flying back inside keeps its heading,
+    // otherwise the mirror flips every frame and the aircraft is pinned in the corner.
+    if (!inward) {
+      path = wrap(Math.PI - path);
+      // The turn away from the edge also carries the aircraft back inside and keeps it flying: with
+      // no speed and no room it would turn into the wall forever without ever moving again.
+      aircraft.x = clamp(aircraft.x + Math.cos(path) * 6, 8, FIELD.width - 8);
+      speed = Math.max(speed, FLIGHT.stall * 1.2);
+      vx = Math.cos(path) * speed;
+      vy = Math.sin(path) * speed;
+    }
   }
 
   // --- Ground -------------------------------------------------------------
@@ -182,8 +191,9 @@ export function stepAircraft(aircraft, controls, dt = 1 / 60) {
       speed *= 0.55;
       aircraft.crashImpact = true;
     } else {
-      // A gentle arrival is a landing: sit on the strip and roll out.
+      // A gentle arrival is a landing: the wheels take it, the path flattens and it rolls out.
       vy = 0;
+      path = 0;
       speed /= 1 + 2.5 * dt;
       aircraft.grounded = true;
       aircraft.groundContactTime += dt;
@@ -197,7 +207,9 @@ export function stepAircraft(aircraft, controls, dt = 1 / 60) {
   aircraft.heading = path;
   aircraft.speed = speed;
   aircraft.vx = Math.cos(path) * speed;
-  aircraft.vy = vy === 0 ? 0 : Math.sin(path) * speed;
+  // `vy` keeps what the ceiling and the ground decided (zero, or a bounce); recomputing it from the
+  // path here would glue the aircraft to the strip with its nose still pointing into it.
+  aircraft.vy = vy;
   aircraft.airspeed = speed;
   aircraft.altitudeAboveGround = Math.max(0, FIELD.groundY - aircraft.y);
   aircraft.bank = clamp((controls?.roll ?? 0) * 0.18, -0.25, 0.25);

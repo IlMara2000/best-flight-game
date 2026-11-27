@@ -42,6 +42,7 @@ function saveBest(value) {
 
 function runShot(name) {
   const scene = stageShot(name, world);
+  renderer.snapCamera(world.state);
   let painted = 0;
   function paint() {
     renderer.draw(world.state, scene.screen, scene.best);

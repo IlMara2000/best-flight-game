@@ -227,6 +227,8 @@ export function createWorld(seed) {
     aircraft.vx = 210;
     aircraft.vy = 0;
     aircraft.heading = 0;
+    aircraft.speed = 210;
+    aircraft.airspeed = 210;
     aircraft.bank = 0;
     aircraft.grounded = false;
     aircraft.crashImpact = false;
